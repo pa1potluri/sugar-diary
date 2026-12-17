@@ -24,11 +24,14 @@ const nowL = (d = new Date()) => new Date(d - d.getTimezoneOffset() * 6e4).toISO
 const day = s => s.slice(0, 10), hm = s => s.slice(11, 16);
 const addDays = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return nowL(x).slice(0, 10) };
 const prev = d => addDays(d, -1);
-const fmtD = s => new Date(s.slice(0, 10) + "T12:00").toLocaleDateString(L === "te" ? "te-IN" : "en-GB", { day: "numeric", month: "short" });
+const fmtD = s => { const parts = new Intl.DateTimeFormat(L === "te" ? "te-IN" : "en-GB", { day: "numeric", month: "short" }).formatToParts(new Date(s.slice(0, 10) + "T12:00")); return parts.find(p => p.type === "day").value + " " + parts.find(p => p.type === "month").value };
 const fmtT = s => new Date(s).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 const fmt = s => fmtD(s) + " " + fmtT(s);
-// x-axis ends: times when every point is on one day, else dates
-const ends = a => day(a[0].t) === day(a.at(-1).t) ? [fmt(a[0].t), fmtT(a.at(-1).t)] : [fmtD(a[0].t), fmtD(a.at(-1).t)];
+// Same-day readings use a full local day, so a few hours do not look like a multi-day trend.
+const chartBounds = a => day(a[0].t) === day(a.at(-1).t)
+ ? [+new Date(day(a[0].t) + "T00:00"), +new Date(addDays(day(a[0].t), 1) + "T00:00")]
+ : [+new Date(a[0].t), +new Date(a.at(-1).t)];
+const ends = a => day(a[0].t) === day(a.at(-1).t) ? ["00:00", "24:00"] : [fmtD(a[0].t), fmtD(a.at(-1).t)];
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 const med = a => { a = [...a].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2 };
 
@@ -64,6 +67,7 @@ let view = "today", kind = "sugar", editing = null, photo = null, range = 14, pr
 function go(v) { view = v; editing = null; $("#alert").innerHTML = ""; draw(); scrollTo(0, 0) }
 function draw() {
  document.documentElement.lang = L;
+ $("#v").classList.toggle("add-form", view === "add");
  document.documentElement.classList.toggle("big", LS.big === "1");
  $("#title").textContent = t("app");
  if (!prof) { $("#nav").innerHTML = ""; return vWelcome() }
@@ -94,13 +98,14 @@ function desc(e) {
  if (e.k === "sugar") return `<b class="${level(e) ? "red" : ""}">${shown(e)}</b> mg/dL · ${S.ctx[e.ctx] || ""}${e.mealT ? ` · ${t("mealTime")}: ${fmtT(e.mealT)}` : ""}${e.note ? " · " + esc(e.note) : ""}`;
  if (e.k === "food") return `${esc(e.txt || "📷")}${e.amt ? " · " + esc(e.amt) : ""}`;
  if (e.k === "med") return `${esc(e.name)} ${esc(e.dose)}: ${e.st === "y" ? t("stY") : e.st === "n" ? `<span class="red">${t("stN")}</span>` : t("stU")}${e.note ? " · " + esc(e.note) : ""}`;
- if (e.k === "body") return `${t("urine")}: ${esc(e.ur)}, ${t("motion")}: ${esc(e.mo)}${e.note ? " · " + esc(e.note) : ""}`;
+ if (e.k === "body") return `${t("urine")}: ${esc(bodyWord(e.ur, "ur"))}, ${t("motion")}: ${esc(bodyWord(e.mo, "mo"))}${e.note ? " · " + esc(e.note) : ""}`;
  if (e.k === "water") return `${e.n} ${L === "te" ? "గ్లాసులు" : "glasses"}`;
  if (e.k === "walk") return `${e.min} ${L === "te" ? "నిమిషాలు" : "min"}${e.what ? " · " + esc(e.what) : ""}`;
  if (e.k === "sleep") return `${e.hrs} ${L === "te" ? "గంటలు" : "hours"}${e.nap ? " · " + t("nap") : ""}`;
  if (e.k === "note") return `${S.feelL[e.feel] || ""}${e.txt ? " · " + esc(e.txt) : ""}`;
  return "";
 }
+const bodyWord = (v, k) => { const i = STR.en[k].indexOf(v), j = STR.te[k].indexOf(v); return S[k][i >= 0 ? i : j] || v };
 const itemRow = (e, full) => `<div class="item"><div class="tm">${full ? fmtD(e.t) + "<br>" : ""}${fmtT(e.t)}</div><div class="tx">${KINDS[e.k]} ${desc(e)}</div>${e.photo ? `<img class="th" alt="" src="${e.photo}">` : ""}<button data-edit="${esc(e.id)}">${t("edit")}</button></div>`;
 function vToday() {
  const today = day(nowL()), te = mine().filter(e => day(e.t) === today), last = mine("sugar")[0];
@@ -131,7 +136,7 @@ function vAdd() {
  if (kind === "med") f = prof.meds.length ? `<label for="mid">${t("medName")}</label><select id="mid">${prof.meds.map(m => `<option value="${esc(m.id)}" ${m.id === (e.mid || prefMid) ? "selected" : ""}>${esc(m.name)} ${esc(m.dose)}</option>`).join("")}</select>
   <label>${t("medStatus")}</label><div class="seg" id="stseg">${["y", "n", "u"].map(s => `<button data-st="${s}" class="${(e.st || "y") === s ? "on" : ""}">${t("st" + s.toUpperCase())}</button>`).join("")}</div>
   <label for="note">${t("anyElse")}</label><input id="note" value="${esc(e.note)}">${ph}`
-  : `<p>${t("addMedsFirst")}</p><div class="btns"><button class="go" data-go="set">${t("goSettings")}</button><button data-go="today">${t("cancel")}</button></div>`;
+  : `<p>${t("addMedsFirst")}</p><div class="btns"><button class="go" data-go="set">${t("goSettings")}</button><button data-go="today">${t("back")}</button></div>`;
  if (kind === "body") f = `<div class="row"><div><label for="ur">${t("urine")}</label><select id="ur">${selL(S.ur, e.ur)}</select></div><div><label for="mo">${t("motion")}</label><select id="mo">${selL(S.mo, e.mo)}</select></div></div><label for="note">${t("anyElse")}</label><input id="note" value="${esc(e.note)}">`;
  if (kind === "water") f = num("n", t("glasses"), e.n, 'min="0" max="40"');
  if (kind === "walk") f = num("min", t("walkMin"), e.min, 'min="0" max="600"') + `<label for="what">${t("walkWhat")}</label><input id="what" value="${esc(e.what)}">`;
@@ -175,10 +180,10 @@ async function saveEntry() {
 // ---------- chart ----------
 function chart(a) {
  a = a.filter(e => e.val).slice(0, 120).reverse(); if (a.length < 2) return "";
- const x0 = +new Date(a[0].t), x1 = +new Date(a.at(-1).t), mx = Math.max(220, ...a.map(e => e.val)) + 20;
+ const [x0, x1] = chartBounds(a), mx = Math.max(220, ...a.map(e => e.val)) + 20;
  // phone-sized drawing (360 wide) so labels stay readable on a small screen
  const X = e => 38 + (x1 > x0 ? (new Date(e.t) - x0) / (x1 - x0) : .5) * 312, Y = v => 200 - (v / mx) * 185;
- return `<svg class="chart" viewBox="0 0 360 232" role="img" aria-label="Sugar graph">
+ return `<p class="mut">${fmtD(a[0].t)}${day(a[0].t) === day(a.at(-1).t) ? "" : " - " + fmtD(a.at(-1).t)}</p><svg class="chart" viewBox="0 0 360 232" role="img" aria-label="Sugar graph">
  <rect x="38" y="${Y(180)}" width="314" height="${Y(70) - Y(180)}" fill="#e6f2ee"/>
  ${[70, 180, 300].filter(v => v < mx).map(v => `<line x1="38" x2="352" y1="${Y(v)}" y2="${Y(v)}" stroke="#c3d2cd"/><text x="2" y="${Y(v) + 5}" font-size="13" fill="#566a64">${v}</text>`).join("")}
  <polyline fill="none" stroke="#0b6b57" stroke-width="1.5" points="${a.map(e => X(e) + "," + Y(e.val)).join(" ")}"/>
@@ -267,7 +272,7 @@ async function shareDocImage(m) {
  const gap = n => y += n;
  text(`${m.name} · ${m.range}`, 40, true); if (m.info) text(m.info, 28, false, "#566a64"); if (m.hx) text(m.hx, 28, false, "#566a64"); gap(10);
  const pts = m.s.filter(e => e.val).slice(0, 120).reverse();
- if (pts.length >= 2) { ops.push(["chart", pts, y]); y += 340 }
+ if (pts.length >= 2) { text(fmtD(pts[0].t) + (day(pts[0].t) === day(pts.at(-1).t) ? "" : " - " + fmtD(pts.at(-1).t)), 26); ops.push(["chart", pts, y]); y += 340 }
  const table = rows => { for (const r of rows) { const cw = (W - 2 * P) / r.length; let h = 0; const y0 = y; r.forEach((cell, i) => { const ls = wrap(cell, 26, false, cw - 12); ls.forEach((l, j) => ops.push(["t", l, P + i * cw, y0 + 26 + j * 36, 26, false, "#17302a"])); h = Math.max(h, ls.length * 36) }); y += h + 10; ops.push(["line", y - 4]) } };
  if (m.avg.length) { table([[t("avgH"), t("avg"), t("lowHigh"), t("times")], ...m.avg.map(r => r.map(String))]); gap(8) }
  for (const [k, v] of m.counts) text(`${k}: ${v}`, 30, true);
@@ -283,7 +288,7 @@ async function shareDocImage(m) {
   if (o[0] === "t") { x.font = font(o[4], o[5]); x.fillStyle = o[6]; x.fillText(o[1], o[2], o[3]) }
   if (o[0] === "line") { x.fillStyle = "#d5dfdb"; x.fillRect(P, o[1], W - 2 * P, 2) }
   if (o[0] === "chart") {
-   const [, a, cy] = o, x0 = +new Date(a[0].t), x1 = +new Date(a.at(-1).t), mx = Math.max(220, ...a.map(e => e.val)) + 20, L0 = P + 60, Wc = W - 2 * P - 70, H = 280;
+   const [, a, cy] = o, [x0, x1] = chartBounds(a), mx = Math.max(220, ...a.map(e => e.val)) + 20, L0 = P + 60, Wc = W - 2 * P - 70, H = 280;
    const X = e => L0 + (x1 > x0 ? (new Date(e.t) - x0) / (x1 - x0) : .5) * Wc, Y = v => cy + H - (v / mx) * (H - 20);
    x.fillStyle = "#e6f2ee"; x.fillRect(L0, Y(180), Wc, Y(70) - Y(180));
    x.font = font(22); for (const v of [70, 180, 300]) if (v < mx) { x.fillStyle = "#c3d2cd"; x.fillRect(L0, Y(v), Wc, 2); x.fillStyle = "#566a64"; x.fillText(v, P, Y(v) + 8) }
@@ -317,7 +322,7 @@ function vSet() {
  <div class="card"><h2>${t("profH")}</h2><div class="row">${i("name", t("yourName"))}${i("age", t("age"), "number")}${i("wt", t("weight"), "number")}${i("a1c", t("a1c"), "number")}</div>
   <label for="hx">${t("hx")}</label><textarea id="hx" rows="3">${esc(p.hx)}</textarea>
   <h3>${t("limitsH")}</h3><p class="mut">${t("limitsHint")}</p><div class="row">${i("lo", t("loLim"), "number")}${i("hiFast", t("hiFast"), "number")}${i("hiPost", t("hiPost"), "number")}</div>
-  <p class="err" id="perr"></p><button class="go" id="svp">${t("save")}</button></div>
+  <p class="err" id="perr"></p><div class="save-feedback"><button class="go" id="svp">${t("save")}</button><span class="ok" id="psaved" role="status"></span></div></div>
  <div class="card"><h2>${t("medsH")}</h2><p class="mut">${t("medsHint")}</p>
   ${p.meds.map(m => `<div class="item"><div class="tx"><b>${esc(m.name)}</b> ${esc(m.dose)}<br><span class="mut">${esc(m.plan)} · ${S.by[m.by]}</span></div><button data-dm="${esc(m.id)}">${t("del")}</button></div>`).join("")}
   <label for="mn">${t("mName")}</label><input id="mn"><div class="row"><div><label for="md">${t("mDose")}</label><input id="md"></div><div><label for="mp">${t("mPlan")}</label><input id="mp"></div></div>
@@ -337,13 +342,14 @@ function vSet() {
   <label for="bi">${t("restore")}</label><input type="file" id="bi" accept=".json,application/json"><p class="err" id="berr"></p></div>
  <div class="card"><h2>${t("demoH")}</h2><p class="mut">${t("demoHint")}</p><div class="btns"><button id="demo">${t("demoFill")}</button><button id="undemo">${t("demoClear")}</button></div></div>
  <div class="card"><h2>${t("aboutH")}</h2><p class="mut">${t("about")}</p></div>
- <div class="card"><h2>${t("delAllH")}</h2><button class="danger" id="wipe" style="width:100%">${t("delAll")}</button></div>`;
+ <div class="card danger-section"><h2>${t("delAllH")}</h2><button class="danger" id="wipe" style="width:100%">${t("delAll")}</button></div>`;
  $("#big").onchange = () => { LS.big = $("#big").checked ? "1" : "0"; draw() };
  $("#svp").onclick = async () => {
+  $("#psaved").textContent = "";
   const o = { ...p }; for (const k of ["name", "age", "wt", "a1c", "hx"]) o[k] = $("#" + k).value.trim(); for (const k of ["lo", "hiFast", "hiPost"]) o[k] = +$("#" + k).value || 0;
   if (!o.name) return $("#perr").textContent = t("errName");
   if (o.lo && [o.hiFast, o.hiPost].some(h => h && h <= o.lo)) return $("#perr").textContent = t("errLim");
-  prof = o; await saveProf(); draw(); $("#perr").className = "ok"; $("#perr").innerHTML = "<b>✓ " + t("saved") + "</b>"; $("#perr").scrollIntoView({ block: "center" });
+  prof = o; await saveProf(); draw(); $("#psaved").textContent = t("saved"); $("#svp").scrollIntoView({ block: "center" });
  };
  $("#am").onclick = async () => { const n = $("#mn").value.trim(); if (!n) return $("#mn").focus(); prof.meds.push({ id: uid(), name: n, dose: $("#md").value.trim(), plan: $("#mp").value.trim(), by: $("#mby").value }); await saveProf(); draw() };
  if ($("#pinset")) $("#pinset").onclick = async () => { const a = $("#p1").value, b = $("#p2").value; if (!/^\d{4}$/.test(a) || a !== b) return $("#pinerr").textContent = t("pinErr"); LS.pin = await sha(a); draw() };
@@ -444,7 +450,10 @@ const fmtHM = h => fmtT("2000-01-01T" + h);
 // Checkups: every N months from the last visit. Defaults are general; the user changes them to what the doctor says.
 const CHK0 = [["doctor", 6], ["a1c", 3], ["eye", 12], ["kidney", 12], ["feet", 12]];
 const checks = () => prof.checks = prof.checks || CHK0.map(([id, every]) => ({ id, every, last: "" }));
-const chkName = c => c.name || S.chk[c.id] || c.id;
+const chkName = c => {
+ const known = { "Retina": "eye", "Kidney test": "kidney", "Lipid profile": "lipid" };
+ return (known[c.name] && S.chk[known[c.name]]) || c.name || S.chk[c.id] || c.id;
+};
 const nextDue = c => { if (!c.last) return ""; const x = new Date(c.last + "T12:00"); x.setMonth(x.getMonth() + +c.every); return nowL(x).slice(0, 10) };
 async function schedule(ask) {
  if (!NATIVE || !prof) return;

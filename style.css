@@ -43,3 +43,18 @@ ul{padding-left:1.2em}li{margin:4px 0}
 #lock{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;align-items:center;justify-content:center;padding:24px}
 #lock .card{width:100%;max-width:360px;text-align:center}
 #lock input{font-size:1.6em;text-align:center;letter-spacing:.4em}
+
+/* Keep enlarged Telugu text within narrow phone screens. */
+main,.card,.row>*,.item .tx{min-width:0}
+.card{overflow-wrap:anywhere}
+nav button{min-width:0;overflow-wrap:anywhere}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid button{flex-wrap:wrap}
+.item{flex-wrap:wrap}
+.item .tx{overflow-wrap:anywhere;flex-basis:40%}
+input,select,textarea{min-width:0;max-width:100%}
+.nums{overflow-wrap:normal}
+.save-feedback{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.card.danger-section{border-color:var(--red)}
+#v.add-form{padding-bottom:calc(110px + var(--bot))}
+@media(max-width:420px){.row{grid-template-columns:minmax(0,1fr)}}
