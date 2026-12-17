@@ -341,7 +341,7 @@ function vSet() {
  <div class="card"><h2>${t("backupH")}</h2><p class="mut">${t("backupHint")}</p><div class="btns"><button class="go" id="bj">${t("makeBackup")}</button><button id="bc">${t("csv")}</button></div>
   <label for="bi">${t("restore")}</label><input type="file" id="bi" accept=".json,application/json"><p class="err" id="berr"></p></div>
  <div class="card"><h2>${t("demoH")}</h2><p class="mut">${t("demoHint")}</p><div class="btns"><button id="demo">${t("demoFill")}</button><button id="undemo">${t("demoClear")}</button></div></div>
- <div class="card"><h2>${t("aboutH")}</h2><p class="mut">${t("about")}</p></div>
+ <div class="card"><h2>${t("aboutH")}</h2><p class="mut">${t("about")}</p><small class="mut">${V}</small></div>
  <div class="card danger-section"><h2>${t("delAllH")}</h2><button class="danger" id="wipe" style="width:100%">${t("delAll")}</button></div>`;
  $("#big").onchange = () => { LS.big = $("#big").checked ? "1" : "0"; draw() };
  $("#svp").onclick = async () => {
