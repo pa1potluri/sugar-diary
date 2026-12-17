@@ -27,6 +27,8 @@ const prev = d => addDays(d, -1);
 const fmtD = s => new Date(s.slice(0, 10) + "T12:00").toLocaleDateString(L === "te" ? "te-IN" : "en-GB", { day: "numeric", month: "short" });
 const fmtT = s => new Date(s).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 const fmt = s => fmtD(s) + " " + fmtT(s);
+// x-axis ends: times when every point is on one day, else dates
+const ends = a => day(a[0].t) === day(a.at(-1).t) ? [fmt(a[0].t), fmtT(a.at(-1).t)] : [fmtD(a[0].t), fmtD(a.at(-1).t)];
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 const med = a => { a = [...a].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2 };
 
@@ -129,7 +131,7 @@ function vAdd() {
  if (kind === "med") f = prof.meds.length ? `<label for="mid">${t("medName")}</label><select id="mid">${prof.meds.map(m => `<option value="${esc(m.id)}" ${m.id === (e.mid || prefMid) ? "selected" : ""}>${esc(m.name)} ${esc(m.dose)}</option>`).join("")}</select>
   <label>${t("medStatus")}</label><div class="seg" id="stseg">${["y", "n", "u"].map(s => `<button data-st="${s}" class="${(e.st || "y") === s ? "on" : ""}">${t("st" + s.toUpperCase())}</button>`).join("")}</div>
   <label for="note">${t("anyElse")}</label><input id="note" value="${esc(e.note)}">${ph}`
-  : `<p>${t("addMedsFirst")}</p><button class="go" data-go="set">${t("goSettings")}</button>`;
+  : `<p>${t("addMedsFirst")}</p><div class="btns"><button class="go" data-go="set">${t("goSettings")}</button><button data-go="today">${t("cancel")}</button></div>`;
  if (kind === "body") f = `<div class="row"><div><label for="ur">${t("urine")}</label><select id="ur">${selL(S.ur, e.ur)}</select></div><div><label for="mo">${t("motion")}</label><select id="mo">${selL(S.mo, e.mo)}</select></div></div><label for="note">${t("anyElse")}</label><input id="note" value="${esc(e.note)}">`;
  if (kind === "water") f = num("n", t("glasses"), e.n, 'min="0" max="40"');
  if (kind === "walk") f = num("min", t("walkMin"), e.min, 'min="0" max="600"') + `<label for="what">${t("walkWhat")}</label><input id="what" value="${esc(e.what)}">`;
@@ -138,7 +140,7 @@ function vAdd() {
  const canSave = !(kind === "med" && !prof.meds.length);
  $("#v").innerHTML = `<div class="card"><h2>${KINDS[kind]} ${KNAME(kind)}</h2>${f}
   ${canSave ? `<label for="t">${t("time")}</label><input id="t" type="datetime-local" value="${e.t || nowL()}"><p class="err" id="err"></p>
-  <div class="btns"><button class="go" id="sv">${t("save")}</button><button data-go="${editing ? "hist" : "today"}">${t("cancel")}</button>${editing ? `<button class="danger" data-del="${esc(e.id)}">${t("del")}</button>` : ""}</div>` : ""}</div>`;
+  <div class="btns stick"><button class="go" id="sv">${t("save")}</button><button data-go="${editing ? "hist" : "today"}">${t("cancel")}</button>${editing ? `<button class="danger" data-del="${esc(e.id)}">${t("del")}</button>` : ""}</div>` : ""}</div>`;
  photo = e.photo || null;
  const fi = $("#file"); if (fi) fi.onchange = async () => { try { photo = await shrink(fi.files[0]); $("#pv").innerHTML = `<img class="ph" alt="" src="${photo}">` } catch { $("#err").textContent = t("errPhoto") } };
  if ($("#sv")) $("#sv").onclick = saveEntry;
@@ -155,7 +157,7 @@ async function saveEntry() {
  if (["sugar", "food", "med", "note"].includes(kind) && photo) e.photo = photo;
  if (kind === "sugar") {
   e.ctx = g("ctx"); e.sp = g("sp"); e.mealT = g("mealT"); e.note = g("note");
-  if (!e.sp) { e.val = +g("val"); if (!(e.val >= 20 && e.val <= 600)) return bad(t("errRange")); if (e.val !== +g("val2")) return bad(t("errMatch")) }
+  if (!e.sp) { e.val = +g("val"); if (!(e.val >= 20 && e.val <= 600)) return bad(t("errRange")); if (g("val2") === "") return bad(t("errAgain")); if (e.val !== +g("val2")) return bad(t("errMatch")) }
  }
  if (kind === "food") { e.txt = g("txt"); e.amt = g("amt"); if (!e.txt && !photo) return bad(t("errFood")) }
  if (kind === "med") { const m = prof.meds.find(m => m.id === g("mid")); e.mid = m.id; e.name = m.name; e.dose = m.dose; e.st = $("#stseg .on").dataset.st; e.note = g("note") }
@@ -181,7 +183,7 @@ function chart(a) {
  ${[70, 180, 300].filter(v => v < mx).map(v => `<line x1="38" x2="352" y1="${Y(v)}" y2="${Y(v)}" stroke="#c3d2cd"/><text x="2" y="${Y(v) + 5}" font-size="13" fill="#566a64">${v}</text>`).join("")}
  <polyline fill="none" stroke="#0b6b57" stroke-width="1.5" points="${a.map(e => X(e) + "," + Y(e.val)).join(" ")}"/>
  ${a.map(e => `<circle cx="${X(e)}" cy="${Y(e.val)}" r="${a.length > 40 ? 2.5 : 4}" fill="${level(e) ? "#b3261e" : "#0b6b57"}"/>`).join("")}
- <text x="38" y="226" font-size="13" fill="#566a64">${fmtD(a[0].t)}</text><text x="352" y="226" text-anchor="end" font-size="13" fill="#566a64">${fmtD(a.at(-1).t)}</text></svg>`;
+ <text x="38" y="226" font-size="13" fill="#566a64">${ends(a)[0]}</text><text x="352" y="226" text-anchor="end" font-size="13" fill="#566a64">${ends(a)[1]}</text></svg>`;
 }
 
 // ---------- History ----------
@@ -195,7 +197,7 @@ const inRange = (a, from, to) => a.filter(e => day(e.t) >= from && day(e.t) <= t
 function avgRows(s) {
  return Object.keys(S.ctx).map(c => { const a = s.filter(e => e.ctx === c && e.val).map(e => e.val); return a.length ? [S.ctx[c], Math.round(mean(a)), `${Math.min(...a)} – ${Math.max(...a)}`, a.length] : null }).filter(Boolean);
 }
-const avgTable = s => { const r = avgRows(s); return r.length ? `<div class="scroll"><table><tr><th>${t("avgH")}</th><th>${t("avg")}</th><th>${t("lowHigh")}</th><th>${t("times")}</th></tr>${r.map(x => `<tr>${x.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>` : "" };
+const avgTable = s => { const r = avgRows(s); return r.length ? `<div class="scroll"><table class="nums"><tr><th>${t("avgH")}</th><th>${t("avg")}</th><th>${t("lowHigh")}</th><th>${t("times")}</th></tr>${r.map(x => `<tr>${x.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>` : "" };
 function patterns(all) {
  const s = all.filter(e => e.k === "sugar" && e.val), out = [];
  for (const c of Object.keys(S.ctx)) {
@@ -287,7 +289,7 @@ async function shareDocImage(m) {
    x.font = font(22); for (const v of [70, 180, 300]) if (v < mx) { x.fillStyle = "#c3d2cd"; x.fillRect(L0, Y(v), Wc, 2); x.fillStyle = "#566a64"; x.fillText(v, P, Y(v) + 8) }
    x.strokeStyle = "#0b6b57"; x.lineWidth = 3; x.beginPath(); a.forEach((e, i) => i ? x.lineTo(X(e), Y(e.val)) : x.moveTo(X(e), Y(e.val))); x.stroke();
    for (const e of a) { x.fillStyle = level(e) ? "#b3261e" : "#0b6b57"; x.beginPath(); x.arc(X(e), Y(e.val), 7, 0, 7); x.fill() }
-   x.fillStyle = "#566a64"; x.fillText(fmtD(a[0].t), L0, cy + H + 30); x.textAlign = "right"; x.fillText(fmtD(a.at(-1).t), L0 + Wc, cy + H + 30); x.textAlign = "left";
+   x.fillStyle = "#566a64"; x.fillText(ends(a)[0], L0, cy + H + 30); x.textAlign = "right"; x.fillText(ends(a)[1], L0 + Wc, cy + H + 30); x.textAlign = "left";
   }
  }
  const url = c.toDataURL("image/png");
@@ -334,14 +336,14 @@ function vSet() {
  <div class="card"><h2>${t("backupH")}</h2><p class="mut">${t("backupHint")}</p><div class="btns"><button class="go" id="bj">${t("makeBackup")}</button><button id="bc">${t("csv")}</button></div>
   <label for="bi">${t("restore")}</label><input type="file" id="bi" accept=".json,application/json"><p class="err" id="berr"></p></div>
  <div class="card"><h2>${t("demoH")}</h2><p class="mut">${t("demoHint")}</p><div class="btns"><button id="demo">${t("demoFill")}</button><button id="undemo">${t("demoClear")}</button></div></div>
- <div class="card"><h2>${t("delAllH")}</h2><button class="danger" id="wipe" style="width:100%">${t("delAll")}</button></div>
- <div class="card"><h2>${t("aboutH")}</h2><p class="mut">${t("about")}</p></div>`;
+ <div class="card"><h2>${t("aboutH")}</h2><p class="mut">${t("about")}</p></div>
+ <div class="card"><h2>${t("delAllH")}</h2><button class="danger" id="wipe" style="width:100%">${t("delAll")}</button></div>`;
  $("#big").onchange = () => { LS.big = $("#big").checked ? "1" : "0"; draw() };
  $("#svp").onclick = async () => {
   const o = { ...p }; for (const k of ["name", "age", "wt", "a1c", "hx"]) o[k] = $("#" + k).value.trim(); for (const k of ["lo", "hiFast", "hiPost"]) o[k] = +$("#" + k).value || 0;
   if (!o.name) return $("#perr").textContent = t("errName");
   if (o.lo && [o.hiFast, o.hiPost].some(h => h && h <= o.lo)) return $("#perr").textContent = t("errLim");
-  prof = o; await saveProf(); draw(); $("#perr").className = "ok"; $("#perr").textContent = t("saved");
+  prof = o; await saveProf(); draw(); $("#perr").className = "ok"; $("#perr").innerHTML = "<b>✓ " + t("saved") + "</b>"; $("#perr").scrollIntoView({ block: "center" });
  };
  $("#am").onclick = async () => { const n = $("#mn").value.trim(); if (!n) return $("#mn").focus(); prof.meds.push({ id: uid(), name: n, dose: $("#md").value.trim(), plan: $("#mp").value.trim(), by: $("#mby").value }); await saveProf(); draw() };
  if ($("#pinset")) $("#pinset").onclick = async () => { const a = $("#p1").value, b = $("#p2").value; if (!/^\d{4}$/.test(a) || a !== b) return $("#pinerr").textContent = t("pinErr"); LS.pin = await sha(a); draw() };
